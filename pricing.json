@@ -1,0 +1,81 @@
+{
+  "version": "1.0",
+  "updated": "2026-12-26",
+  "currency": "USD",
+  "unit": "per_1m_tokens",
+  "notes": "Standard published API rates (USD per 1M tokens) as of December 2026. Prompts exceeding provider long-context cliffs (e.g., >100K on Claude Haiku 5.5, >200K on Gemini 3.1 Pro) bill at higher tier rates. Edit this file to update ScaleCost rates without modifying index.html.",
+  "models": [
+    {
+      "id": "gemini-3.1-flash-lite",
+      "name": "Gemini 3.1 Flash-Lite",
+      "provider": "Google",
+      "tier": "Budget",
+      "contextWindow": "1M",
+      "inputPer1M": 0.25,
+      "cachedInputPer1M": 0.025,
+      "outputPer1M": 1.50,
+      "batchDiscount": 0.50,
+      "note": "Fast, high-volume default for extraction, routing, and summarization."
+    },
+    {
+      "id": "claude-haiku-5.5",
+      "name": "Claude Haiku 5.5",
+      "provider": "Anthropic",
+      "tier": "Budget",
+      "contextWindow": "1M",
+      "inputPer1M": 0.10,
+      "cachedInputPer1M": 0.01,
+      "outputPer1M": 0.50,
+      "batchDiscount": 0.50,
+      "note": "Prompts ≤100K tokens. Prompts >100K bill at $0.50/$2.50 per 1M."
+    },
+    {
+      "id": "gpt-4o-mini",
+      "name": "GPT-4o-mini",
+      "provider": "OpenAI",
+      "tier": "Budget",
+      "contextWindow": "128K",
+      "inputPer1M": 0.15,
+      "cachedInputPer1M": 0.075,
+      "outputPer1M": 0.60,
+      "batchDiscount": 0.50,
+      "note": "Lightweight OpenAI baseline for high-volume structured tasks."
+    },
+    {
+      "id": "gpt-4.1-mini",
+      "name": "GPT-4.1 Mini",
+      "provider": "OpenAI",
+      "tier": "Mid-Tier",
+      "contextWindow": "1M",
+      "inputPer1M": 0.40,
+      "cachedInputPer1M": 0.10,
+      "outputPer1M": 1.60,
+      "batchDiscount": 0.50,
+      "note": "Strong instruction following with 1M context window."
+    },
+    {
+      "id": "claude-sonnet-5.6",
+      "name": "Claude Sonnet 5.6",
+      "provider": "Anthropic",
+      "tier": "Frontier",
+      "contextWindow": "1M",
+      "inputPer1M": 2.00,
+      "cachedInputPer1M": 0.10,
+      "outputPer1M": 10.00,
+      "batchDiscount": 0.50,
+      "note": "Balanced reasoning and coding tier. Cache reads at 5% of input."
+    },
+    {
+      "id": "gemini-3.1-pro",
+      "name": "Gemini 3.1 Pro",
+      "provider": "Google",
+      "tier": "Frontier",
+      "contextWindow": "1M",
+      "inputPer1M": 2.00,
+      "cachedInputPer1M": 0.20,
+      "outputPer1M": 12.00,
+      "batchDiscount": 0.50,
+      "note": "Prompts ≤200K tokens. Prompts >200K bill at $4.00/$18.00 per 1M."
+    }
+  ]
+}

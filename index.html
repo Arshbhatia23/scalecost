@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScaleCost — System Design &amp; Cloud/LLM Cost Estimator</title>
+  <meta
+    name="description"
+    content="Zero-maintenance, 100% client-side system design estimator for cloud compute, storage, egress, and 2026 LLM API token costs."
+  />
+  <meta name="color-scheme" content="dark" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310141b' stroke='%2310b981' stroke-width='1.5'/%3E%3Cpath d='M7 22l6-6 4 4 8-8M21 12h4v4' fill='none' stroke='%2310b981' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+          colors: {
+            canvas: '#090b0f',
+            surface: '#10141b',
+            elevated: '#151a23',
+            line: 'rgba(255, 255, 255, 0.08)',
+            'line-strong': 'rgba(255, 255, 255, 0.14)',
+            accent: {
+              DEFAULT: '#10b981',
+              soft: 'rgba(16, 185, 129, 0.14)',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    html {
+      background-color: #090b0f;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background:
+        radial-gradient(900px 420px at 15% -10%, rgba(16, 185, 129, 0.07), transparent 60%),
+        radial-gradient(760px 380px at 85% -12%, rgba(56, 189, 248, 0.06), transparent 62%),
+        #090b0f;
+      min-height: 100vh;
+    }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.008) 100%), #10141b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 30px -18px rgba(0, 0, 0, 0.75);
+    }
+
+    .subcard {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.022) 0%, rgba(255, 255, 255, 0.006) 100%), #131820;
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+      transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+    }
+
+    .subcard:hover {
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Accessible dark range sliders */
+    input[type='range'].sc-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: #232a36;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type='range'].sc-slider:focus-visible {
+      outline: 2px solid #10b981;
+      outline-offset: 4px;
+    }
+
+    input[type='range'].sc-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #f4f6f8;
+      border: 2px solid #10b981;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+
+    input[type='range'].sc-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    }
+
+    input[type='range'].sc-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #f4f6f8;
+      border: 2px solid #10b981;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+
+    input[type='range'].sc-slider::-moz-range-thumb:hover {
+      transform: scale(1.1);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+    }
+
+    /* Hide native number spinners for cleaner alignment */
+    input[type='number'].no-spin::-webkit-inner-spin-button,
+    input[type='number'].no-spin::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type='number'].no-spin {
+      -moz-appearance: textfield;
+    }
+
+    @keyframes fadeSlide {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .alert-enter {
+      animation: fadeSlide 180ms ease-out;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .alert-enter {
+        animation: none;
+      }
+      html {
+        scroll-behavior: auto;
+      }
+    }
+  </style>
+</head>
+<body class="font-sans text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-white/[0.07] bg-[#090b0f]/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+      <a href="#top" class="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg">
+        <div class="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 shadow-inner">
+          <svg class="h-5 w-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 17l6-6 4 4 8-8" />
+            <path d="M17 7h4v4" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-base font-semibold tracking-tight text-white">ScaleCost</span>
+            <span class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">v1.0</span>
+          </div>
+          <p class="hidden text-xs text-zinc-400 sm:block">System Design &amp; Cloud/LLM Cost Estimator</p>
+        </div>
+      </a>
+
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <a
+          href="https://YOUR_CHECKOUT_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          id="cta-pro-kit"
+          class="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090b0f] sm:px-4 sm:text-sm"
+        >
+          <span>Get Pro RFC &amp; Cheat Sheet Kit ($9)</span>
+          <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17L17 7" />
+            <path d="M8 7h9v9" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+    <!-- Hero Intro -->
+    <section class="mb-8 flex flex-col justify-between gap-4 border-b border-white/[0.07] pb-6 md:flex-row md:items-end">
+      <div class="max-w-2xl">
+        <h1 class="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+          Estimate cloud &amp; LLM architecture costs in seconds
+        </h1>
+        <p class="mt-2 text-sm leading-relaxed text-zinc-400 sm:text-[15px]">
+          Model traffic spikes, storage growth, bandwidth egress, prompt caching, and Batch API savings side by side. Export an RFC-ready Markdown summary with one click.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+        <span id="rates-source-badge" class="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
+          <span>Rates: loading…</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- Main Two-Column Workspace -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      <!-- Left Column: Inputs -->
+      <section aria-label="Workload inputs" class="space-y-5 lg:col-span-5">
+        <!-- Traffic & Storage -->
+        <div class="panel rounded-2xl p-5 sm:p-6">
+          <div class="mb-5 flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-semibold tracking-tight text-white">Traffic &amp; Storage</h2>
+              <p class="mt-0.5 text-xs text-zinc-400">Baseline 30-day month · 3x peak-to-average ratio</p>
+            </div>
+            <button
+              type="button"
+              id="btn-reset"
+              class="rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-zinc-300 transition hover:border-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            >
+              Reset defaults
+            </button>
+          </div>
+
+          <div class="space-y-5">
+            <!-- Requests / Day -->
+            <div>
+              <div class="mb-2 flex items-center justify-between gap-3">
+                <label for="input-req-day-number" class="text-xs font-medium text-zinc-300">
+                  Requests / Day
+                </label>
+                <div class="flex items-center rounded-md border border-white/10 bg-[#0c0f14] px-2.5 py-1 focus-within:border-emerald-400/70">
+                  <input
+                    id="input-req-day-number"
+                    type="number"
+                    min="1000"
+                    max="5000000"
+                    step="1000"
+                    value="100000"
+                    class="no-spin w-24 bg-transparent text-right font-mono text-sm font-medium text-white focus:outline-none tabular-nums"
+                  />
+                </div>
+              </div>
+              <input
+                id="input-req-day-slider"
+                type="range"
+                min="0"
+                max="1000"
+                step="1"
+                value="541"
+                aria-label="Requests per day slider (logarithmic from 1,000 to 5,000,000)"
+                class="sc-slider"
+              />
+              <div class="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-500">
+                <span>1K</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-preset-req="10000" class="preset-btn rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300">10K</button>
+                  <button type="button" data-preset-req="100000" class="preset-btn rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300">100K</button>
+                  <button type="button" data-preset-req="1000000" class="preset-btn rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300">1M</button>
+                  <button type="button" data-preset-req="5000000" class="preset-btn rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-emerald-500/50 hover:text-emerald-300">5M</button>
+                </div>
+                <span>5M</span>
+              </div>
+            </div>
+
+            <!-- Avg Payload & Storage Added -->
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="input-payload-kb" class="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Avg Payload (KB)
+                </label>
+                <div class="flex items-center justify-between rounded-lg border border-white/10 bg-[#0c0f14] px-3 py-2 focus-within:border-emerald-400/70">
+                  <input
+                    id="input-payload-kb"
+                    type="number"
+                    min="0"
+                    max="10000"
+                    step="1"
+                    value="25"
+                    class="no-spin w-full bg-transparent font-mono text-sm text-white focus:outline-none tabular-nums"
+                  />
+                  <span class="ml-2 font-mono text-xs text-zinc-500">KB</span>
+                </div>
+                <p class="mt-1 text-[11px] text-zinc-500">Response size for egress</p>
+              </div>
+
+              <div>
+                <label for="input-storage-gb" class="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Storage Added / Mo (GB)
+                </label>
+                <div class="flex items-center justify-between rounded-lg border border-white/10 bg-[#0c0f14] px-3 py-2 focus-within:border-emerald-400/70">
+                  <input
+                    id="input-storage-gb"
+                    type="number"
+                    min="0"
+                    max="100000"
+                    step="1"
+                    value="50"
+                    class="no-spin w-full bg-transparent font-mono text-sm text-white focus:outline-none tabular-nums"
+                  />
+                  <span class="ml-2 font-mono text-xs text-zinc-500">GB</span>
+                </div>
+                <p class="mt-1 text-[11px] text-zinc-500">Object storage @ $0.023/GB</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LLM Workload -->
+        <div class="panel rounded-2xl p-5 sm:p-6">
+          <div class="mb-5">
+            <h2 class="text-sm font-semibold tracking-tight text-white">LLM Workload</h2>
+            <p class="mt-0.5 text-xs text-zinc-400">Token rates loaded from <code class="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[11px] text-zinc-300">pricing.json</code></p>
+          </div>
+
+          <div class="space-y-5">
+            <!-- Model Selector -->
+            <div>
+              <label for="select-model" class="mb-1.5 block text-xs font-medium text-zinc-300">
+                LLM Model
+              </label>
+              <div class="relative">
+                <select
+                  id="select-model"
+                  class="w-full appearance-none rounded-lg border border-white/10 bg-[#0c0f14] py-2.5 pl-3 pr-9 text-sm font-medium text-white transition focus:border-emerald-400/70 focus:outline-none"
+                ></select>
+                <svg class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </div>
+              <div id="model-rate-meta" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-zinc-400"></div>
+            </div>
+
+            <!-- Input / Output Tokens -->
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="input-tokens-in" class="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Input Tokens / Call
+                </label>
+                <div class="flex items-center justify-between rounded-lg border border-white/10 bg-[#0c0f14] px-3 py-2 focus-within:border-emerald-400/70">
+                  <input
+                    id="input-tokens-in"
+                    type="number"
+                    min="0"
+                    max="2000000"
+                    step="100"
+                    value="1500"
+                    class="no-spin w-full bg-transparent font-mono text-sm text-white focus:outline-none tabular-nums"
+                  />
+                  <span class="ml-2 font-mono text-[11px] text-zinc-500">tok</span>
+                </div>
+              </div>
+
+              <div>
+                <label for="input-tokens-out" class="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Output Tokens / Call
+                </label>
+                <div class="flex items-center justify-between rounded-lg border border-white/10 bg-[#0c0f14] px-3 py-2 focus-within:border-emerald-400/70">
+                  <input
+                    id="input-tokens-out"
+                    type="number"
+                    min="0"
+                    max="200000"
+                    step="50"
+                    value="300"
+                    class="no-spin w-full bg-transparent font-mono text-sm text-white focus:outline-none tabular-nums"
+                  />
+                  <span class="ml-2 font-mono text-[11px] text-zinc-500">tok</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- % of Requests Calling LLM -->
+            <div>
+              <div class="mb-2 flex items-center justify-between">
+                <label for="input-llm-pct" class="text-xs font-medium text-zinc-300">
+                  % of Requests Calling LLM
+                </label>
+                <span id="display-llm-pct" class="font-mono text-xs font-semibold text-white tabular-nums">25%</span>
+              </div>
+              <input
+                id="input-llm-pct"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="25"
+                class="sc-slider"
+              />
+              <div class="mt-1 flex justify-between font-mono text-[10px] text-zinc-500">
+                <span>0%</span>
+                <span>50%</span>
+                <span>100%</span>
+              </div>
+            </div>
+
+            <!-- Prompt Cache Hit Rate -->
+            <div>
+              <div class="mb-2 flex items-center justify-between">
+                <label for="input-cache-hit" class="text-xs font-medium text-zinc-300">
+                  Prompt Cache Hit Rate
+                </label>
+                <span id="display-cache-hit" class="font-mono text-xs font-semibold text-white tabular-nums">40%</span>
+              </div>
+              <input
+                id="input-cache-hit"
+                type="range"
+                min="0"
+                max="90"
+                step="1"
+                value="40"
+                class="sc-slider"
+              />
+              <div class="mt-1 flex justify-between font-mono text-[10px] text-zinc-500">
+                <span>0%</span>
+                <span>45%</span>
+                <span>90%</span>
+              </div>
+            </div>
+
+            <!-- Batch API Toggle -->
+            <div class="flex items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0c0f14] px-3.5 py-3">
+              <div>
+                <label for="toggle-batch-api" class="block text-xs font-medium text-zinc-100 cursor-pointer">
+                  Batch API (50% off tokens)
+                </label>
+                <p class="mt-0.5 text-[11px] text-zinc-500">For async jobs with ≤24h turnaround</p>
+              </div>
+              <button
+                type="button"
+                id="toggle-batch-api"
+                role="switch"
+                aria-checked="false"
+                aria-label="Enable Batch API 50 percent discount"
+                class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-white/10 bg-zinc-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c0f14]"
+              >
+                <span
+                  id="toggle-batch-knob"
+                  class="inline-block h-4 w-4 translate-x-1 rounded-full bg-zinc-300 transition-transform"
+                ></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Outputs -->
+      <section aria-label="Cost estimate and architecture analysis" class="space-y-5 lg:col-span-7">
+        <!-- Hero Estimate Panel -->
+        <div class="panel rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div>
+              <p class="text-xs font-medium uppercase tracking-wider text-zinc-400">
+                Estimated Monthly Total
+              </p>
+              <div class="mt-1.5 flex items-baseline gap-2">
+                <span id="out-total-monthly" class="font-mono text-4xl font-semibold tracking-tight text-white sm:text-5xl tabular-nums">$0.00</span>
+                <span class="text-sm font-medium text-zinc-500">/ mo</span>
+              </div>
+              <p id="out-cost-per-1k" class="mt-1.5 font-mono text-xs text-zinc-400 tabular-nums">
+                $0.00 per 1K requests · 3,000,000 req/mo
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-copy-md"
+                class="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-white transition hover:border-emerald-400/50 hover:bg-emerald-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:text-sm"
+              >
+                <svg id="copy-icon" class="h-4 w-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <span id="copy-label">Copy Markdown</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Traffic Readout Strip -->
+          <div class="mt-5 grid grid-cols-3 gap-3 border-t border-white/[0.07] pt-4">
+            <div>
+              <p class="text-[11px] font-medium text-zinc-400">Avg RPS</p>
+              <p id="out-avg-rps" class="mt-0.5 font-mono text-lg font-semibold text-white tabular-nums">0.00</p>
+            </div>
+            <div>
+              <p class="text-[11px] font-medium text-zinc-400">Peak RPS (3x)</p>
+              <p id="out-peak-rps" class="mt-0.5 font-mono text-lg font-semibold text-white tabular-nums">0.00</p>
+            </div>
+            <div>
+              <p class="text-[11px] font-medium text-zinc-400">LLM Calls / Mo</p>
+              <p id="out-llm-calls" class="mt-0.5 font-mono text-lg font-semibold text-white tabular-nums">0</p>
+            </div>
+          </div>
+
+          <!-- Stacked Proportional Spend Bar -->
+          <div class="mt-5">
+            <div class="mb-2 flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Monthly Cost Share</span>
+              <span id="out-dominant-label" class="font-mono text-zinc-300">—</span>
+            </div>
+            <div
+              class="flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-800/90"
+              role="img"
+              aria-label="Proportional breakdown of monthly costs across Compute & DB, Storage, Egress, and LLM API"
+            >
+              <div id="bar-compute" class="h-full bg-sky-400 transition-all duration-300" style="width: 0%"></div>
+              <div id="bar-storage" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+              <div id="bar-egress" class="h-full bg-rose-400 transition-all duration-300" style="width: 0%"></div>
+              <div id="bar-llm" class="h-full bg-emerald-400 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-400">
+              <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-sky-400"></span>Compute &amp; DB</span>
+              <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-amber-400"></span>Storage</span>
+              <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-rose-400"></span>Egress</span>
+              <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-sm bg-emerald-400"></span>LLM API</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Breakdown Cards (2x2 Grid) -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <!-- Compute & DB -->
+          <article class="subcard rounded-xl p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 rounded-sm bg-sky-400" aria-hidden="true"></span>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-300">Compute &amp; DB</h3>
+              </div>
+              <span id="pct-compute" class="font-mono text-[11px] text-zinc-400 tabular-nums">0%</span>
+            </div>
+            <p id="out-cost-compute" class="mt-2.5 font-mono text-2xl font-semibold text-white tabular-nums">$0.00</p>
+            <p id="meta-compute" class="mt-1.5 text-xs leading-snug text-zinc-400">
+              $25 base + $4.50 × peak RPS
+            </p>
+          </article>
+
+          <!-- Storage -->
+          <article class="subcard rounded-xl p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 rounded-sm bg-amber-400" aria-hidden="true"></span>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-300">Storage</h3>
+              </div>
+              <span id="pct-storage" class="font-mono text-[11px] text-zinc-400 tabular-nums">0%</span>
+            </div>
+            <p id="out-cost-storage" class="mt-2.5 font-mono text-2xl font-semibold text-white tabular-nums">$0.00</p>
+            <p id="meta-storage" class="mt-1.5 text-xs leading-snug text-zinc-400">
+              $0.023/GB-mo · 12-mo run-rate: $0.00/mo
+            </p>
+          </article>
+
+          <!-- Egress -->
+          <article class="subcard rounded-xl p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 rounded-sm bg-rose-400" aria-hidden="true"></span>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-300">Egress</h3>
+              </div>
+              <span id="pct-egress" class="font-mono text-[11px] text-zinc-400 tabular-nums">0%</span>
+            </div>
+            <p id="out-cost-egress" class="mt-2.5 font-mono text-2xl font-semibold text-white tabular-nums">$0.00</p>
+            <p id="meta-egress" class="mt-1.5 text-xs leading-snug text-zinc-400">
+              0 GB total · 100 GB free, then $0.09/GB
+            </p>
+          </article>
+
+          <!-- LLM API -->
+          <article class="subcard rounded-xl p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 rounded-sm bg-emerald-400" aria-hidden="true"></span>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-zinc-300">LLM API</h3>
+              </div>
+              <span id="pct-llm" class="font-mono text-[11px] text-zinc-400 tabular-nums">0%</span>
+            </div>
+            <p id="out-cost-llm" class="mt-2.5 font-mono text-2xl font-semibold text-white tabular-nums">$0.00</p>
+            <p id="meta-llm" class="mt-1.5 text-xs leading-snug text-zinc-400">
+              0M in / 0M out tokens
+            </p>
+          </article>
+        </div>
+
+        <!-- Architecture Notes & Bottleneck Alerts -->
+        <div class="panel rounded-2xl p-5 sm:p-6">
+          <div class="mb-4 flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold tracking-tight text-white">Architecture Notes &amp; Bottleneck Alerts</h2>
+            <span id="alerts-count" class="rounded border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-zinc-300">0 notes</span>
+          </div>
+          <div id="alerts-container" class="space-y-3" aria-live="polite"></div>
+        </div>
+
+        <!-- Formula Transparency -->
+        <details class="subcard rounded-xl px-4 py-3 text-xs text-zinc-400">
+          <summary class="cursor-pointer select-none font-medium text-zinc-300 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded">
+            Assumptions &amp; Estimation Formulas
+          </summary>
+          <ul class="mt-3 space-y-1.5 border-t border-white/[0.07] pt-3 font-mono text-[11px] leading-relaxed text-zinc-400">
+            <li>• Month = 30 days (2,592,000 sec). Avg RPS = Req/Day ÷ 86,400. Peak RPS = Avg RPS × 3.</li>
+            <li>• Compute &amp; DB = $25.00 baseline + ($4.50 × Peak RPS).</li>
+            <li>• Storage = Storage Added (GB) × $0.023/GB-mo (object storage baseline).</li>
+            <li>• Egress GB = (Monthly Req × Avg Payload KB) ÷ 1,048,576 (binary GiB).</li>
+            <li>• Egress Cost = max(0, Egress GB − 100) × $0.09/GB.</li>
+            <li>• LLM Cost = ((Uncached In × R_in) + (Cached In × R_cache) + (Out × R_out)) ÷ 1M × (Batch ? 0.5 : 1).</li>
+          </ul>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <!-- Subtle Footer -->
+  <footer class="border-t border-white/[0.07] bg-[#090b0f]/60">
+    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-zinc-500 sm:flex-row sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start">
+        <span class="font-mono text-zinc-400">ScaleCost v1.0</span>
+        <span aria-hidden="true">·</span>
+        <span>100% client-side — no data leaves your browser</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a
+          href="mailto:feedback@example.com?subject=ScaleCost%20v1.0%20Feedback"
+          class="text-zinc-400 transition hover:text-emerald-400 focus:outline-none focus-visible:underline"
+        >
+          Send Feedback
+        </a>
+        <a
+          href="https://YOUR_CHECKOUT_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-zinc-400 transition hover:text-emerald-400 focus:outline-none focus-visible:underline"
+        >
+          Pro Kit ($9)
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast notification for Copy feedback -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-lg border border-emerald-500/40 bg-zinc-900/95 px-4 py-2 text-xs font-medium text-emerald-200 opacity-0 shadow-xl backdrop-blur transition-all duration-200"
+  >
+    Copied Markdown summary to clipboard
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Inline fallback matching pricing.json so index.html works seamlessly via file://
+      const FALLBACK_PRICING = {
+        version: '1.0',
+        updated: '2026-12-26',
+        currency: 'USD',
+        models: [
+          {
+            id: 'gemini-3.1-flash-lite',
+            name: 'Gemini 3.1 Flash-Lite',
+            provider: 'Google',
+            tier: 'Budget',
+            contextWindow: '1M',
+            inputPer1M: 0.25,
+            cachedInputPer1M: 0.025,
+            outputPer1M: 1.50,
+            batchDiscount: 0.50,
+            note: 'Fast, high-volume default for extraction, routing, and summarization.',
+          },
+          {
+            id: 'claude-haiku-5.5',
+            name: 'Claude Haiku 5.5',
+            provider: 'Anthropic',
+            tier: 'Budget',
+            contextWindow: '1M',
+            inputPer1M: 0.10,
+            cachedInputPer1M: 0.01,
+            outputPer1M: 0.50,
+            batchDiscount: 0.50,
+            note: 'Prompts ≤100K tokens. Prompts >100K bill at $0.50/$2.50 per 1M.',
+          },
+          {
+            id: 'gpt-4o-mini',
+            name: 'GPT-4o-mini',
+            provider: 'OpenAI',
+            tier: 'Budget',
+            contextWindow: '128K',
+            inputPer1M: 0.15,
+            cachedInputPer1M: 0.075,
+            outputPer1M: 0.60,
+            batchDiscount: 0.50,
+            note: 'Lightweight OpenAI baseline for high-volume structured tasks.',
+          },
+          {
+            id: 'gpt-4.1-mini',
+            name: 'GPT-4.1 Mini',
+            provider: 'OpenAI',
+            tier: 'Mid-Tier',
+            contextWindow: '1M',
+            inputPer1M: 0.40,
+            cachedInputPer1M: 0.10,
+            outputPer1M: 1.60,
+            batchDiscount: 0.50,
+            note: 'Strong instruction following with 1M context window.',
+          },
+          {
+            id: 'claude-sonnet-5.6',
+            name: 'Claude Sonnet 5.6',
+            provider: 'Anthropic',
+            tier: 'Frontier',
+            contextWindow: '1M',
+            inputPer1M: 2.00,
+            cachedInputPer1M: 0.10,
+            outputPer1M: 10.00,
+            batchDiscount: 0.50,
+            note: 'Balanced reasoning and coding tier. Cache reads at 5% of input.',
+          },
+          {
+            id: 'gemini-3.1-pro',
+            name: 'Gemini 3.1 Pro',
+            provider: 'Google',
+            tier: 'Frontier',
+            contextWindow: '1M',
+            inputPer1M: 2.00,
+            cachedInputPer1M: 0.20,
+            outputPer1M: 12.00,
+            batchDiscount: 0.50,
+            note: 'Prompts ≤200K tokens. Prompts >200K bill at $4.00/$18.00 per 1M.',
+          },
+        ],
+      };
+
+      const DEFAULTS = {
+        reqPerDay: 100000,
+        avgPayloadKB: 25,
+        storageAddedGB: 50,
+        modelId: 'gemini-3.1-flash-lite',
+        inputTokens: 1500,
+        outputTokens: 300,
+        llmPct: 25,
+        cacheHitPct: 40,
+        batchApi: false,
+      };
+
+      // Constants mirroring pro-kit/04-cost-estimator-model.csv
+      const COST_CONSTANTS = {
+        DAYS_PER_MONTH: 30,
+        SECONDS_PER_DAY: 86400,
+        PEAK_MULTIPLIER: 3,
+        COMPUTE_BASE_USD: 25,
+        COMPUTE_PER_PEAK_RPS: 4.5,
+        STORAGE_RATE_PER_GB: 0.023,
+        EGRESS_FREE_GB: 100,
+        EGRESS_RATE_PER_GB: 0.09,
+        KB_PER_GB: 1024 * 1024, // Binary GiB
+        REQ_MIN: 1000,
+        REQ_MAX: 5000000,
+      };
+
+      let pricingData = FALLBACK_PRICING;
+      let state = { ...DEFAULTS };
+      let lastResult = null;
+      let toastTimer = null;
+
+      // DOM refs
+      const el = {
+        ratesBadge: document.getElementById('rates-source-badge'),
+        reqSlider: document.getElementById('input-req-day-slider'),
+        reqNumber: document.getElementById('input-req-day-number'),
+        payloadKB: document.getElementById('input-payload-kb'),
+        storageGB: document.getElementById('input-storage-gb'),
+        modelSelect: document.getElementById('select-model'),
+        modelRateMeta: document.getElementById('model-rate-meta'),
+        tokensIn: document.getElementById('input-tokens-in'),
+        tokensOut: document.getElementById('input-tokens-out'),
+        llmPct: document.getElementById('input-llm-pct'),
+        displayLlmPct: document.getElementById('display-llm-pct'),
+        cacheHit: document.getElementById('input-cache-hit'),
+        displayCacheHit: document.getElementById('display-cache-hit'),
+        batchToggle: document.getElementById('toggle-batch-api'),
+        batchKnob: document.getElementById('toggle-batch-knob'),
+        btnReset: document.getElementById('btn-reset'),
+        btnCopy: document.getElementById('btn-copy-md'),
+        copyLabel: document.getElementById('copy-label'),
+        outTotal: document.getElementById('out-total-monthly'),
+        outCostPer1k: document.getElementById('out-cost-per-1k'),
+        outAvgRps: document.getElementById('out-avg-rps'),
+        outPeakRps: document.getElementById('out-peak-rps'),
+        outLlmCalls: document.getElementById('out-llm-calls'),
+        outDominant: document.getElementById('out-dominant-label'),
+        barCompute: document.getElementById('bar-compute'),
+        barStorage: document.getElementById('bar-storage'),
+        barEgress: document.getElementById('bar-egress'),
+        barLlm: document.getElementById('bar-llm'),
+        outCompute: document.getElementById('out-cost-compute'),
+        outStorage: document.getElementById('out-cost-storage'),
+        outEgress: document.getElementById('out-cost-egress'),
+        outLlm: document.getElementById('out-cost-llm'),
+        pctCompute: document.getElementById('pct-compute'),
+        pctStorage: document.getElementById('pct-storage'),
+        pctEgress: document.getElementById('pct-egress'),
+        pctLlm: document.getElementById('pct-llm'),
+        metaCompute: document.getElementById('meta-compute'),
+        metaStorage: document.getElementById('meta-storage'),
+        metaEgress: document.getElementById('meta-egress'),
+        metaLlm: document.getElementById('meta-llm'),
+        alertsCount: document.getElementById('alerts-count'),
+        alertsContainer: document.getElementById('alerts-container'),
+        toast: document.getElementById('toast'),
+      };
+
+      // Logarithmic slider mapping for Requests/Day (1,000 → 5,000,000)
+      function reqToSlider(req) {
+        const clamped = Math.min(COST_CONSTANTS.REQ_MAX, Math.max(COST_CONSTANTS.REQ_MIN, req));
+        const ratio = Math.log(clamped / COST_CONSTANTS.REQ_MIN) / Math.log(COST_CONSTANTS.REQ_MAX / COST_CONSTANTS.REQ_MIN);
+        return Math.round(ratio * 1000);
+      }
+
+      function sliderToReq(sliderVal) {
+        const ratio = Math.min(1, Math.max(0, sliderVal / 1000));
+        const raw = COST_CONSTANTS.REQ_MIN * Math.pow(COST_CONSTANTS.REQ_MAX / COST_CONSTANTS.REQ_MIN, ratio);
+        // Clean human-friendly rounding
+        if (raw < 10000) return Math.round(raw / 100) * 100;
+        if (raw < 100000) return Math.round(raw / 1000) * 1000;
+        if (raw < 1000000) return Math.round(raw / 5000) * 5000;
+        return Math.round(raw / 25000) * 25000;
+      }
+
+      function clampNumber(value, min, max, fallback) {
+        const num = Number(value);
+        if (!Number.isFinite(num)) return fallback;
+        return Math.min(max, Math.max(min, num));
+      }
+
+      function formatUSD(amount) {
+        if (!Number.isFinite(amount)) return '$0.00';
+        const abs = Math.abs(amount);
+        if (abs > 0 && abs < 0.01) return '<$0.01';
+        if (abs >= 10000) {
+          return '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        }
+        return '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function formatUSDExact(amount) {
+        return '$' + (Number.isFinite(amount) ? amount : 0).toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      }
+
+      function formatCompact(n) {
+        if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.00$/, '') + 'B';
+        if (n >= 1e6) return (n / 1e6).toFixed(2).replace(/\.00$/, '') + 'M';
+        if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+        return Math.round(n).toLocaleString('en-US');
+      }
+
+      function formatRPS(rps) {
+        if (rps < 1) return rps.toFixed(2);
+        if (rps < 100) return rps.toFixed(1);
+        return Math.round(rps).toLocaleString('en-US');
+      }
+
+      function getSelectedModel() {
+        return (
+          pricingData.models.find((m) => m.id === state.modelId) ||
+          pricingData.models[0]
+        );
+      }
+
+      function calculateEstimate(currentState, model) {
+        const C = COST_CONSTANTS;
+        const monthlyRequests = currentState.reqPerDay * C.DAYS_PER_MONTH;
+        const avgRPS = currentState.reqPerDay / C.SECONDS_PER_DAY;
+        const peakRPS = avgRPS * C.PEAK_MULTIPLIER;
+
+        // Compute & DB
+        const computeCost = C.COMPUTE_BASE_USD + peakRPS * C.COMPUTE_PER_PEAK_RPS;
+
+        // Storage (1-month footprint added @ S3 Standard + 12-mo projection)
+        const storageCost = currentState.storageAddedGB * C.STORAGE_RATE_PER_GB;
+        const storage12MoRunRate = storageCost * 12;
+
+        // Egress (100 GB free tier, then $0.09/GB)
+        const egressGB = (monthlyRequests * currentState.avgPayloadKB) / C.KB_PER_GB;
+        const billableEgressGB = Math.max(0, egressGB - C.EGRESS_FREE_GB);
+        const egressCost = billableEgressGB * C.EGRESS_RATE_PER_GB;
+
+        // LLM API
+        const llmCalls = monthlyRequests * (currentState.llmPct / 100);
+        const totalInputTokens = llmCalls * currentState.inputTokens;
+        const totalOutputTokens = llmCalls * currentState.outputTokens;
+        const cachedInputTokens = totalInputTokens * (currentState.cacheHitPct / 100);
+        const uncachedInputTokens = totalInputTokens - cachedInputTokens;
+        const batchMultiplier = currentState.batchApi ? 1 - (model.batchDiscount ?? 0.5) : 1;
+
+        const llmInputCost = (uncachedInputTokens / 1e6) * model.inputPer1M * batchMultiplier;
+        const llmCachedCost = (cachedInputTokens / 1e6) * model.cachedInputPer1M * batchMultiplier;
+        const llmOutputCost = (totalOutputTokens / 1e6) * model.outputPer1M * batchMultiplier;
+        const llmCost = llmInputCost + llmCachedCost + llmOutputCost;
+
+        // Baseline without caching or batching (to quantify savings)
+        const llmBaselineCost =
+          (totalInputTokens / 1e6) * model.inputPer1M +
+          (totalOutputTokens / 1e6) * model.outputPer1M;
+        const llmSavings = Math.max(0, llmBaselineCost - llmCost);
+
+        const totalCost = computeCost + storageCost + egressCost + llmCost;
+        const costPer1kReq = monthlyRequests > 0 ? (totalCost / monthlyRequests) * 1000 : 0;
+
+        return {
+          monthlyRequests,
+          avgRPS,
+          peakRPS,
+          computeCost,
+          storageCost,
+          storage12MoRunRate,
+          egressGB,
+          billableEgressGB,
+          egressCost,
+          llmCalls,
+          totalInputTokens,
+          totalOutputTokens,
+          cachedInputTokens,
+          uncachedInputTokens,
+          llmInputCost,
+          llmCachedCost,
+          llmOutputCost,
+          llmCost,
+          llmBaselineCost,
+          llmSavings,
+          totalCost,
+          costPer1kReq,
+          model,
+        };
+      }
+
+      function buildArchitectureNotes(s, r) {
+        const notes = [];
+        const total = r.totalCost > 0 ? r.totalCost : 1;
+        const llmShare = (r.llmCost / total) * 100;
+        const egressShare = (r.egressCost / total) * 100;
+
+        // 1. LLM spend dominance
+        if (r.llmCost > 0 && llmShare >= 60) {
+          notes.push({
+            level: llmShare >= 80 ? 'warning' : 'info',
+            title: `LLM API drives ${Math.round(llmShare)}% of monthly spend`,
+            body: `Token spend (${formatUSDExact(r.llmCost)}/mo) dominates infra. Prioritize tiered model routing (send simple tasks to budget models), strict max_tokens output caps, and semantic caching before optimizing servers.`,
+          });
+        }
+
+        // 2. Output-heavy LLM bill
+        if (r.llmCost >= 25 && r.llmOutputCost > (r.llmInputCost + r.llmCachedCost) * 1.4) {
+          notes.push({
+            level: 'info',
+            title: 'Output tokens account for most LLM cost',
+            body: `Output is billed at ${(r.model.outputPer1M / r.model.inputPer1M).toFixed(1)}× input on ${r.model.name}. Enforce structured JSON schemas, concise system instructions, and hard max_tokens limits.`,
+          });
+        }
+
+        // 3. Long-context pricing cliff warning
+        if (r.model.id === 'claude-haiku-5.5' && s.inputTokens > 100000) {
+          notes.push({
+            level: 'warning',
+            title: 'Above 100K prompt cliff on Claude Haiku 5.5',
+            body: `Anthropic bills Haiku 5.5 requests over 100K input tokens at $0.50/$2.50 per 1M (5× the base rate shown here). Trim context via RAG or chunking to stay under 100K.`,
+          });
+        } else if (r.model.id === 'gemini-3.1-pro' && s.inputTokens > 200000) {
+          notes.push({
+            level: 'warning',
+            title: 'Above 200K prompt cliff on Gemini 3.1 Pro',
+            body: `Google bills Gemini 3.1 Pro prompts over 200K tokens at $4.00/$18.00 per 1M (higher than the ≤200K rate modeled here). Consider summarization or prefix caching.`,
+          });
+        }
+
+        // 4. Caching & Batch opportunities
+        if (r.llmCost >= 50 && s.cacheHitPct < 30 && s.inputTokens >= 800) {
+          notes.push({
+            level: 'tip',
+            title: 'Low prompt cache hit rate opportunity',
+            body: `At ${s.inputTokens.toLocaleString('en-US')} input tokens/call, placing static system prompts and tool definitions at the prefix can push cache hits to 50–80%, cutting input spend up to 90%.`,
+          });
+        }
+
+        if (r.llmCost >= 50 && !s.batchApi) {
+          notes.push({
+            level: 'tip',
+            title: `Batch API could save ${formatUSDExact(r.llmCost * 0.5)}/mo`,
+            body: `If part of this workload is async (evals, classification, nightly summaries), toggling Batch API cuts token rates by 50%.`,
+          });
+        }
+
+        // 5. High Peak RPS bottleneck
+        if (r.peakRPS >= 100) {
+          notes.push({
+            level: 'warning',
+            title: `High peak load (${formatRPS(r.peakRPS)} peak RPS)`,
+            body: `Put a CDN + Redis cache in front of read endpoints, enable DB connection pooling (PgBouncer/RDS Proxy), add read replicas, and rate-limit per tenant to prevent cascading timeouts.`,
+          });
+        } else if (r.peakRPS >= 25) {
+          notes.push({
+            level: 'info',
+            title: `Moderate peak concurrency (${formatRPS(r.peakRPS)} peak RPS)`,
+            body: `Add response caching (Redis or edge cache), DB connection pooling, and horizontal autoscaling rules with warm readiness probes before traffic bursts.`,
+          });
+        }
+
+        // 6. Egress alert
+        if (r.egressGB >= 500 || egressShare >= 25) {
+          notes.push({
+            level: 'warning',
+            title: `High egress (${formatCompact(r.egressGB)} GB/mo → ${formatUSDExact(r.egressCost)})`,
+            body: `Enable Brotli/gzip compression (typically 60–75% smaller JSON payloads), paginate list endpoints, and serve static/media assets from zero-egress object storage (e.g., R2) behind a CDN.`,
+          });
+        }
+
+        // 7. Storage compounding alert
+        if (s.storageAddedGB >= 500) {
+          notes.push({
+            level: 'info',
+            title: `Rapid storage growth (${s.storageAddedGB.toLocaleString('en-US')} GB/mo)`,
+            body: `At this rate, 12-month retained storage reaches ${(s.storageAddedGB * 12 / 1000).toFixed(1)} TB (${formatUSDExact(r.storage12MoRunRate)}/mo by month 12). Configure lifecycle policies to tier cold data to archive storage.`,
+          });
+        }
+
+        // 8. Clean baseline state
+        if (notes.length === 0) {
+          notes.push({
+            level: 'ok',
+            title: 'Lean architecture footprint',
+            body: `At ${formatRPS(r.peakRPS)} peak RPS and ${formatUSDExact(r.totalCost)}/mo, a single containerized service, managed Postgres, and standard CDN free tier comfortably cover this workload.`,
+          });
+        }
+
+        return notes;
+      }
+
+      function renderAlertCard(note) {
+        const palette = {
+          warning: {
+            border: 'border-amber-500/25',
+            bg: 'bg-amber-500/[0.06]',
+            dot: 'bg-amber-400',
+            tag: 'BOTTLENECK',
+            tagClass: 'text-amber-300',
+          },
+          info: {
+            border: 'border-sky-500/25',
+            bg: 'bg-sky-500/[0.06]',
+            dot: 'bg-sky-400',
+            tag: 'ARCH NOTE',
+            tagClass: 'text-sky-300',
+          },
+          tip: {
+            border: 'border-emerald-500/25',
+            bg: 'bg-emerald-500/[0.06]',
+            dot: 'bg-emerald-400',
+            tag: 'SAVINGS',
+            tagClass: 'text-emerald-300',
+          },
+          ok: {
+            border: 'border-emerald-500/25',
+            bg: 'bg-emerald-500/[0.05]',
+            dot: 'bg-emerald-400',
+            tag: 'HEALTHY',
+            tagClass: 'text-emerald-300',
+          },
+        }[note.level] || {
+          border: 'border-white/10',
+          bg: 'bg-white/[0.03]',
+          dot: 'bg-zinc-400',
+          tag: 'NOTE',
+          tagClass: 'text-zinc-300',
+        };
+
+        const div = document.createElement('div');
+        div.className = `alert-enter rounded-xl border ${palette.border} ${palette.bg} px-4 py-3`;
+        div.innerHTML = `
+          <div class="flex items-start gap-3">
+            <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full ${palette.dot}" aria-hidden="true"></span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-xs font-semibold text-white sm:text-[13px]"></h3>
+                <span class="font-mono text-[10px] font-semibold tracking-wider ${palette.tagClass}">${palette.tag}</span>
+              </div>
+              <p class="mt-1 text-xs leading-relaxed text-zinc-300"></p>
+            </div>
+          </div>
+        `;
+        div.querySelector('h3').textContent = note.title;
+        div.querySelector('p').textContent = note.body;
+        return div;
+      }
+
+      function populateModels() {
+        const previous = state.modelId;
+        el.modelSelect.innerHTML = '';
+
+        // Group models by provider for clean scanning
+        const groups = new Map();
+        for (const m of pricingData.models) {
+          if (!groups.has(m.provider)) groups.set(m.provider, []);
+          groups.get(m.provider).push(m);
+        }
+
+        for (const [provider, models] of groups.entries()) {
+          const optgroup = document.createElement('optgroup');
+          optgroup.label = provider;
+          for (const m of models) {
+            const option = document.createElement('option');
+            option.value = m.id;
+            option.textContent = `${m.name} ($${m.inputPer1M.toFixed(2)} in / $${m.outputPer1M.toFixed(2)} out per 1M)`;
+            optgroup.appendChild(option);
+          }
+          el.modelSelect.appendChild(optgroup);
+        }
+
+        if (pricingData.models.some((m) => m.id === previous)) {
+          el.modelSelect.value = previous;
+        } else {
+          state.modelId = pricingData.models[0].id;
+          el.modelSelect.value = state.modelId;
+        }
+      }
+
+      function syncInputsFromState() {
+        el.reqNumber.value = state.reqPerDay;
+        el.reqSlider.value = reqToSlider(state.reqPerDay);
+        el.payloadKB.value = state.avgPayloadKB;
+        el.storageGB.value = state.storageAddedGB;
+        el.modelSelect.value = state.modelId;
+        el.tokensIn.value = state.inputTokens;
+        el.tokensOut.value = state.outputTokens;
+        el.llmPct.value = state.llmPct;
+        el.displayLlmPct.textContent = `${state.llmPct}%`;
+        el.cacheHit.value = state.cacheHitPct;
+        el.displayCacheHit.textContent = `${state.cacheHitPct}%`;
+
+        el.batchToggle.setAttribute('aria-checked', String(state.batchApi));
+        if (state.batchApi) {
+          el.batchToggle.classList.remove('bg-zinc-800', 'border-white/10');
+          el.batchToggle.classList.add('bg-emerald-500', 'border-emerald-400');
+          el.batchKnob.classList.remove('translate-x-1', 'bg-zinc-300');
+          el.batchKnob.classList.add('translate-x-6', 'bg-zinc-950');
+        } else {
+          el.batchToggle.classList.add('bg-zinc-800', 'border-white/10');
+          el.batchToggle.classList.remove('bg-emerald-500', 'border-emerald-400');
+          el.batchKnob.classList.add('translate-x-1', 'bg-zinc-300');
+          el.batchKnob.classList.remove('translate-x-6', 'bg-zinc-950');
+        }
+      }
+
+      function updatePresetHighlights() {
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          const target = Number(btn.dataset.presetReq);
+          const active = Math.abs(state.reqPerDay - target) < 1;
+          btn.classList.toggle('border-emerald-400/60', active);
+          btn.classList.toggle('bg-emerald-500/15', active);
+          btn.classList.toggle('text-emerald-300', active);
+          btn.classList.toggle('border-white/[0.08]', !active);
+          btn.classList.toggle('bg-white/[0.03]', !active);
+          btn.classList.toggle('text-zinc-400', !active);
+        });
+      }
+
+      function render() {
+        const model = getSelectedModel();
+        const r = calculateEstimate(state, model);
+        lastResult = r;
+
+        // Model rate pill line
+        const effIn = model.inputPer1M * (state.batchApi ? 0.5 : 1);
+        const effCache = model.cachedInputPer1M * (state.batchApi ? 0.5 : 1);
+        const effOut = model.outputPer1M * (state.batchApi ? 0.5 : 1);
+        el.modelRateMeta.innerHTML = `
+          <span>In: <strong class="text-zinc-200">$${effIn.toFixed(effIn < 0.1 ? 3 : 2)}</strong>/1M</span>
+          <span>Cached: <strong class="text-zinc-200">$${effCache.toFixed(effCache < 0.1 ? 3 : 2)}</strong>/1M</span>
+          <span>Out: <strong class="text-zinc-200">$${effOut.toFixed(effOut < 0.1 ? 3 : 2)}</strong>/1M</span>
+          ${state.batchApi ? '<span class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">BATCH -50%</span>' : ''}
+        `;
+
+        // Hero outputs
+        el.outTotal.textContent = formatUSD(r.totalCost);
+        el.outCostPer1k.textContent = `${formatUSD(r.costPer1kReq)} per 1K requests · ${r.monthlyRequests.toLocaleString('en-US')} req/mo`;
+        el.outAvgRps.textContent = formatRPS(r.avgRPS);
+        el.outPeakRps.textContent = formatRPS(r.peakRPS);
+        el.outLlmCalls.textContent = formatCompact(r.llmCalls);
+
+        // Breakdown shares
+        const denom = r.totalCost > 0 ? r.totalCost : 1;
+        const pCompute = (r.computeCost / denom) * 100;
+        const pStorage = (r.storageCost / denom) * 100;
+        const pEgress = (r.egressCost / denom) * 100;
+        const pLlm = (r.llmCost / denom) * 100;
+
+        el.barCompute.style.width = `${pCompute.toFixed(2)}%`;
+        el.barStorage.style.width = `${pStorage.toFixed(2)}%`;
+        el.barEgress.style.width = `${pEgress.toFixed(2)}%`;
+        el.barLlm.style.width = `${pLlm.toFixed(2)}%`;
+
+        const shares = [
+          { label: 'Compute & DB', pct: pCompute },
+          { label: 'Storage', pct: pStorage },
+          { label: 'Egress', pct: pEgress },
+          { label: 'LLM API', pct: pLlm },
+        ].sort((a, b) => b.pct - a.pct);
+        el.outDominant.textContent = `Top driver: ${shares[0].label} (${Math.round(shares[0].pct)}%)`;
+
+        // Breakdown cards
+        el.outCompute.textContent = formatUSD(r.computeCost);
+        el.pctCompute.textContent = `${Math.round(pCompute)}%`;
+        el.metaCompute.textContent = `$25 base + $4.50 × ${formatRPS(r.peakRPS)} peak RPS`;
+
+        el.outStorage.textContent = formatUSD(r.storageCost);
+        el.pctStorage.textContent = `${Math.round(pStorage)}%`;
+        el.metaStorage.textContent = `${state.storageAddedGB.toLocaleString('en-US')} GB/mo · 12-mo run-rate: ${formatUSD(r.storage12MoRunRate)}/mo`;
+
+        el.outEgress.textContent = formatUSD(r.egressCost);
+        el.pctEgress.textContent = `${Math.round(pEgress)}%`;
+        if (r.egressGB <= COST_CONSTANTS.EGRESS_FREE_GB) {
+          const left = COST_CONSTANTS.EGRESS_FREE_GB - r.egressGB;
+          el.metaEgress.textContent = `${r.egressGB.toFixed(1)} GB used · ${left.toFixed(1)} GB left in free tier`;
+        } else {
+          el.metaEgress.textContent = `${formatCompact(r.egressGB)} GB total · ${formatCompact(r.billableEgressGB)} GB billable @ $0.09/GB`;
+        }
+
+        el.outLlm.textContent = formatUSD(r.llmCost);
+        el.pctLlm.textContent = `${Math.round(pLlm)}%`;
+        const tokSummary = `${formatCompact(r.totalInputTokens)} in / ${formatCompact(r.totalOutputTokens)} out`;
+        if (r.llmSavings >= 0.01) {
+          el.metaLlm.textContent = `${tokSummary} · saves ${formatUSD(r.llmSavings)}/mo`;
+        } else {
+          el.metaLlm.textContent = `${tokSummary} tokens`;
+        }
+
+        // Dynamic architecture notes
+        const notes = buildArchitectureNotes(state, r);
+        el.alertsCount.textContent = `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`;
+        el.alertsContainer.innerHTML = '';
+        for (const n of notes) {
+          el.alertsContainer.appendChild(renderAlertCard(n));
+        }
+
+        updatePresetHighlights();
+      }
+
+      function generateMarkdownSummary() {
+        const s = state;
+        const r = lastResult || calculateEstimate(s, getSelectedModel());
+        const denom = r.totalCost > 0 ? r.totalCost : 1;
+        const notes = buildArchitectureNotes(s, r);
+        const pct = (v) => `${((v / denom) * 100).toFixed(1)}%`;
+
+        const lines = [
+          `## ScaleCost Estimate — ${r.model.name}`,
+          '',
+          `| Metric | Value |`,
+          `| :--- | ---: |`,
+          `| **Estimated Monthly Total** | **${formatUSDExact(r.totalCost)} / mo** |`,
+          `| Requests / Day | ${s.reqPerDay.toLocaleString('en-US')} (${r.monthlyRequests.toLocaleString('en-US')} / mo) |`,
+          `| Avg / Peak RPS (3x) | ${formatRPS(r.avgRPS)} / ${formatRPS(r.peakRPS)} RPS |`,
+          `| Avg Payload / Egress | ${s.avgPayloadKB} KB · ${r.egressGB.toFixed(1)} GB/mo |`,
+          `| Storage Added | ${s.storageAddedGB.toLocaleString('en-US')} GB/mo (12-mo: ${formatUSDExact(r.storage12MoRunRate)}/mo) |`,
+          `| LLM Traffic | ${s.llmPct}% of reqs (${Math.round(r.llmCalls).toLocaleString('en-US')} calls/mo) |`,
+          `| Tokens / Call | ${s.inputTokens.toLocaleString('en-US')} in / ${s.outputTokens.toLocaleString('en-US')} out |`,
+          `| Prompt Cache / Batch API | ${s.cacheHitPct}% hit · ${s.batchApi ? 'ON (-50%)' : 'OFF'} |`,
+          '',
+          `### Monthly Cost Breakdown`,
+          '',
+          `| Category | Monthly (USD) | Share |`,
+          `| :--- | ---: | ---: |`,
+          `| Compute & DB | ${formatUSDExact(r.computeCost)} | ${pct(r.computeCost)} |`,
+          `| Storage | ${formatUSDExact(r.storageCost)} | ${pct(r.storageCost)} |`,
+          `| Egress (100 GB free, $0.09/GB) | ${formatUSDExact(r.egressCost)} | ${pct(r.egressCost)} |`,
+          `| LLM API (${r.model.name}) | ${formatUSDExact(r.llmCost)} | ${pct(r.llmCost)} |`,
+          `| **Total** | **${formatUSDExact(r.totalCost)}** | **100.0%** |`,
+        ];
+
+        if (r.llmSavings >= 0.01) {
+          lines.push('', `> **LLM Optimization Savings:** ${formatUSDExact(r.llmSavings)}/mo vs. uncached standard rates.`);
+        }
+
+        lines.push('', `### Architecture Notes & Bottlenecks`);
+        for (const n of notes) {
+          lines.push(`- **${n.title}:** ${n.body}`);
+        }
+
+        lines.push('', `_Generated with ScaleCost v1.0 (rates updated ${pricingData.updated || '2026-12-26'}) — 100% client-side._`);
+        return lines.join('\n');
+      }
+
+      function showToast(message) {
+        el.toast.textContent = message;
+        el.toast.classList.remove('opacity-0', 'translate-y-4');
+        el.toast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toast.classList.add('opacity-0', 'translate-y-4');
+          el.toast.classList.remove('opacity-100', 'translate-y-0');
+        }, 2200);
+      }
+
+      async function copyMarkdown() {
+        const md = generateMarkdownSummary();
+        let copied = false;
+
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(md);
+            copied = true;
+          } catch {
+            copied = false;
+          }
+        }
+
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = md;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch {
+            copied = false;
+          }
+        }
+
+        if (copied) {
+          const original = el.copyLabel.textContent;
+          el.copyLabel.textContent = 'Copied!';
+          showToast('Copied RFC-ready Markdown summary');
+          setTimeout(() => {
+            el.copyLabel.textContent = original;
+          }, 1800);
+        } else {
+          showToast('Copy failed — please allow clipboard access');
+        }
+      }
+
+      function bindEvents() {
+        el.reqSlider.addEventListener('input', () => {
+          state.reqPerDay = sliderToReq(Number(el.reqSlider.value));
+          el.reqNumber.value = state.reqPerDay;
+          render();
+        });
+
+        el.reqNumber.addEventListener('input', () => {
+          state.reqPerDay = clampNumber(
+            el.reqNumber.value,
+            COST_CONSTANTS.REQ_MIN,
+            COST_CONSTANTS.REQ_MAX,
+            state.reqPerDay
+          );
+          el.reqSlider.value = reqToSlider(state.reqPerDay);
+          render();
+        });
+
+        el.reqNumber.addEventListener('blur', () => {
+          el.reqNumber.value = state.reqPerDay;
+        });
+
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.reqPerDay = Number(btn.dataset.presetReq);
+            el.reqNumber.value = state.reqPerDay;
+            el.reqSlider.value = reqToSlider(state.reqPerDay);
+            render();
+          });
+        });
+
+        el.payloadKB.addEventListener('input', () => {
+          state.avgPayloadKB = clampNumber(el.payloadKB.value, 0, 10000, 0);
+          render();
+        });
+
+        el.storageGB.addEventListener('input', () => {
+          state.storageAddedGB = clampNumber(el.storageGB.value, 0, 100000, 0);
+          render();
+        });
+
+        el.modelSelect.addEventListener('change', () => {
+          state.modelId = el.modelSelect.value;
+          render();
+        });
+
+        el.tokensIn.addEventListener('input', () => {
+          state.inputTokens = clampNumber(el.tokensIn.value, 0, 2000000, 0);
+          render();
+        });
+
+        el.tokensOut.addEventListener('input', () => {
+          state.outputTokens = clampNumber(el.tokensOut.value, 0, 200000, 0);
+          render();
+        });
+
+        el.llmPct.addEventListener('input', () => {
+          state.llmPct = clampNumber(el.llmPct.value, 0, 100, 0);
+          el.displayLlmPct.textContent = `${state.llmPct}%`;
+          render();
+        });
+
+        el.cacheHit.addEventListener('input', () => {
+          state.cacheHitPct = clampNumber(el.cacheHit.value, 0, 90, 0);
+          el.displayCacheHit.textContent = `${state.cacheHitPct}%`;
+          render();
+        });
+
+        el.batchToggle.addEventListener('click', () => {
+          state.batchApi = !state.batchApi;
+          syncInputsFromState();
+          render();
+        });
+
+        el.btnReset.addEventListener('click', () => {
+          state = { ...DEFAULTS };
+          syncInputsFromState();
+          render();
+          showToast('Reset inputs to default baseline');
+        });
+
+        el.btnCopy.addEventListener('click', copyMarkdown);
+      }
+
+      async function loadPricing() {
+        const badgeText = el.ratesBadge.querySelector('span:last-child');
+        try {
+          const res = await fetch('./pricing.json', { cache: 'no-cache' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          if (json && Array.isArray(json.models) && json.models.length > 0) {
+            pricingData = json;
+            badgeText.textContent = `pricing.json · ${json.updated || '2026'}`;
+            return;
+          }
+          throw new Error('Invalid pricing.json schema');
+        } catch {
+          // Graceful fallback when opened directly via file:// without a local HTTP server
+          pricingData = FALLBACK_PRICING;
+          badgeText.textContent = `inline fallback · ${FALLBACK_PRICING.updated}`;
+        }
+      }
+
+      // Expose calculation helper purely for automated sanity tests (no side effects)
+      window.__ScaleCost = {
+        COST_CONSTANTS,
+        calculateEstimate,
+        getState: () => ({ ...state }),
+        getPricing: () => pricingData,
+        generateMarkdownSummary,
+      };
+
+      async function init() {
+        await loadPricing();
+        populateModels();
+        syncInputsFromState();
+        bindEvents();
+        render();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

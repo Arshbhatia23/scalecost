@@ -1,0 +1,18 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Build / packaged archives
+dist/*.zip
+!dist/.gitkeep
+
+# Temp / logs
+*.log
+npm-debug.log*
+.cache/
